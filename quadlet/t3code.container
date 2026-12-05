@@ -20,7 +20,7 @@ SecurityLabelDisable=true
 PublishPort=127.0.0.1:3773:3773
 
 # Persistent state volumes (isolated from host Quadlets, settings, and bulk storage)
-Volume=t3code-home.volume:/home/podman
+Volume=t3code-home:/home/podman:U
 Volume=%h/t3code/workspaces:/workspace
 
 EnvironmentFile=%h/quadlet/t3code.env
