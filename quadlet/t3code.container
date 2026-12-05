@@ -1,0 +1,34 @@
+[Unit]
+Description=T3 Code Headless Server (with T3 Connect & Isolated Podman)
+After=network-online.target
+Wants=network-online.target
+
+[Container]
+Image=ghcr.io/bruglet/t3code-cloud:latest
+ContainerName=t3code
+AutoUpdate=registry
+
+# Run as the unprivileged 'podman' user inside the container, mapped 1:1 to the host user
+User=podman
+UserNS=keep-id
+
+# Isolated nested rootless Podman-in-Podman (never mounts host podman.sock)
+AddDevice=/dev/fuse:/dev/fuse:rwm
+SecurityLabelDisable=true
+
+# Loopback-only host binding (safe with T3 Connect or optional Tailscale Serve)
+PublishPort=127.0.0.1:3773:3773
+
+# Persistent state volumes (isolated from host Quadlets, settings, and bulk storage)
+Volume=t3code-home.volume:/home/podman
+Volume=%h/t3code/workspaces:/workspace
+
+EnvironmentFile=%h/quadlet/t3code.env
+
+[Service]
+Restart=always
+RestartSec=5
+TimeoutStartSec=120
+
+[Install]
+WantedBy=default.target
