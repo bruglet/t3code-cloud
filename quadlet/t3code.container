@@ -14,8 +14,12 @@ User=podman
 UserNS=keep-id
 
 # Isolated nested rootless Podman-in-Podman (never mounts host podman.sock)
+# Unmask=ALL lets agent sandboxes (bubblewrap for Claude Code / agy) mount a fresh /proc in a nested user+pid
+# namespace; with Podman's default masks the kernel refuses ("mount too revealing"). The container is rootless,
+# so the user namespace remains the security boundary.
 AddDevice=/dev/fuse:/dev/fuse:rwm
 SecurityLabelDisable=true
+Unmask=ALL
 
 # Loopback-only host binding (safe with T3 Connect or optional Tailscale Serve)
 PublishPort=127.0.0.1:3773:3773

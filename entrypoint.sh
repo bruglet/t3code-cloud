@@ -3,14 +3,22 @@ set -euo pipefail
 
 export HOME="${HOME:-/home/podman}"
 export T3CODE_HOME="${T3CODE_HOME:-$HOME/.t3}"
+export NPM_CONFIG_PREFIX="${NPM_CONFIG_PREFIX:-$HOME/.npm-global}"
+export PNPM_HOME="${PNPM_HOME:-$HOME/.local/share/pnpm}"
+export COREPACK_ENABLE_DOWNLOAD_PROMPT="${COREPACK_ENABLE_DOWNLOAD_PROMPT:-0}"
 T3CODE_PORT="${T3CODE_PORT:-3773}"
 T3CODE_WORKSPACE="${T3CODE_WORKSPACE:-/workspace}"
 T3CODE_LAN="${T3CODE_LAN:-true}"
 
-# Ensure persistent user state and inner Podman directories exist
+# Ensure persistent user state, user-space package dirs, and inner Podman directories exist
 mkdir -p \
   "$T3CODE_HOME" \
   "$HOME/.local/bin" \
+  "$HOME/.local/share/mise" \
+  "$HOME/.local/share/pnpm/bin" \
+  "$HOME/.config/t3code-cloud" \
+  "$HOME/.npm-global/bin" \
+  "$HOME/.cache" \
   "$HOME/.local/share/containers" \
   "$HOME/.config/containers" \
   "$HOME/.config/gh" \
@@ -21,6 +29,42 @@ mkdir -p \
   "$T3CODE_WORKSPACE"
 
 chmod 0700 "$HOME/.ssh" "$T3CODE_HOME" 2>/dev/null || true
+
+# Keep a managed block describing this environment at the top of each agent's global instructions,
+# preserving anything the user wrote outside the block. Claude Code reads /etc/claude-code/CLAUDE.md
+# directly from the image.
+AGENT_ENV_DOC=/etc/t3code-cloud/agent-environment.md
+sync_agent_instructions() {
+  local target="$1" begin="<!-- t3code-cloud:begin (managed; edits inside are overwritten) -->"
+  local end="<!-- t3code-cloud:end -->" rest
+  [[ -r "$AGENT_ENV_DOC" ]] || return 0
+  mkdir -p "$(dirname "$target")"
+  rest=""
+  if [[ -f "$target" ]]; then
+    rest="$(awk -v b="$begin" -v e="$end" '
+      $0 == b { skip = 1; next }
+      $0 == e { skip = 0; next }
+      !skip && (started || NF) { started = 1; print }
+    ' "$target")"
+  fi
+  {
+    printf '%s\n' "$begin"
+    cat "$AGENT_ENV_DOC"
+    printf '%s\n' "$end"
+    if [[ -n "$rest" ]]; then
+      printf '\n%s\n' "$rest"
+    fi
+  } > "$target.tmp.$$" && mv "$target.tmp.$$" "$target"
+}
+sync_agent_instructions "$HOME/.codex/AGENTS.md" || true
+sync_agent_instructions "$HOME/.gemini/GEMINI.md" || true
+
+# Reinstall OS packages added with t3-pkg (the container's /usr is recreated on every start).
+# Runs in the background so the server comes up immediately; log in ~/.cache/t3code-cloud/.
+if [[ -s "$HOME/.config/t3code-cloud/packages.txt" ]] && command -v t3-pkg >/dev/null 2>&1; then
+  mkdir -p "$HOME/.cache/t3code-cloud"
+  (t3-pkg restore >"$HOME/.cache/t3code-cloud/pkg-restore.log" 2>&1 || true) &
+fi
 
 # Seed git defaults once if requested via environment variables
 if [[ -n "${GIT_USER_NAME:-}" ]] && ! git config --global user.name >/dev/null 2>&1; then

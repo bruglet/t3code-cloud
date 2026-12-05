@@ -1,0 +1,87 @@
+#!/usr/bin/env bash
+# t3-pkg: install Fedora (dnf5) packages that persist across container restarts and image updates.
+#
+# Quadlet recreates the container on every start, so anything installed under /usr is lost. t3-pkg
+# installs with sudo dnf5 and records the package names on the persistent home volume; the container
+# entrypoint replays the list (t3-pkg restore) at startup.
+set -euo pipefail
+
+STATE_DIR="${T3PKG_STATE_DIR:-${HOME:-/home/podman}/.config/t3code-cloud}"
+LIST="$STATE_DIR/packages.txt"
+
+usage() {
+  cat <<'USAGE'
+Usage: t3-pkg <command> [packages...]
+
+  install <pkg>...   sudo dnf5 install the packages now and remember them across restarts
+  remove <pkg>...    sudo dnf5 remove the packages now and forget them
+  forget <pkg>...    stop reinstalling the packages on restart (leaves them installed)
+  list               show remembered packages
+  restore            reinstall all remembered packages (run by the entrypoint at startup)
+  search <term>      search Fedora repositories
+
+Packages needed by everyone belong in the image Containerfile instead.
+USAGE
+}
+
+read_list() {
+  [[ -f "$LIST" ]] || return 0
+  grep -vE '^\s*(#|$)' "$LIST" | sort -u
+}
+
+write_list() {
+  mkdir -p "$STATE_DIR"
+  local tmp
+  tmp="$(mktemp "$STATE_DIR/.packages.XXXXXX")"
+  cat > "$tmp"
+  mv "$tmp" "$LIST"
+}
+
+dnf() {
+  sudo -n dnf5 -y --setopt=install_weak_deps=False "$@"
+}
+
+cmd="${1:-}"
+[[ $# -gt 0 ]] && shift
+
+case "$cmd" in
+  install|add)
+    [[ $# -gt 0 ]] || { usage >&2; exit 2; }
+    dnf install "$@"
+    { read_list; printf '%s\n' "$@"; } | sort -u | write_list
+    echo "t3-pkg: remembered $* in $LIST"
+    ;;
+  remove|rm)
+    [[ $# -gt 0 ]] || { usage >&2; exit 2; }
+    dnf remove "$@"
+    read_list | grep -vxF -f <(printf '%s\n' "$@") | write_list || true
+    ;;
+  forget)
+    [[ $# -gt 0 ]] || { usage >&2; exit 2; }
+    read_list | grep -vxF -f <(printf '%s\n' "$@") | write_list || true
+    ;;
+  list|ls)
+    read_list
+    ;;
+  restore)
+    mapfile -t pkgs < <(read_list)
+    if [[ ${#pkgs[@]} -eq 0 ]]; then
+      echo "t3-pkg: nothing to restore"
+      exit 0
+    fi
+    echo "t3-pkg: restoring ${pkgs[*]}"
+    # --skip-unavailable keeps one renamed/retired package from blocking the rest
+    dnf install --skip-unavailable "${pkgs[@]}"
+    ;;
+  search)
+    [[ $# -gt 0 ]] || { usage >&2; exit 2; }
+    dnf5 -q search "$@"
+    ;;
+  -h|--help|help|"")
+    usage
+    ;;
+  *)
+    usage >&2
+    exit 2
+    ;;
+esac

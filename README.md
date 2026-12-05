@@ -9,14 +9,35 @@ Instead of mounting the host Podman socket (`/run/user/1000/podman/podman.sock`)
 - **Zero host container pollution:** `podman build`, `podman run`, images, and volumes created by coding agents stay inside the container's own `t3code-home` volume (`/home/podman/.local/share/containers`).
 - **No host control:** Agents cannot inspect, stop, or alter host services (`cloudflared`, `vaultwarden`, MCP servers, etc.).
 - **Scoped workspaces:** Only the dedicated workspace directory (`~/t3code/workspaces` -> `/workspace`) is bind-mounted into the container.
-- **Upgradable toolchain:** All CLIs (`t3`, `codex`, `claude`, `agy`, `git`, `gh`, `node`, `python3`, `uv`, `cloudflared`) live in `/usr/bin`, `/usr/local/bin`, or `/opt/t3code` inside the image, while persistent auth and threads live in `/home/podman`. Rebuilding or running `podman auto-update` upgrades tools cleanly without leaving stale binaries in volumes.
+- **Upgradable toolchain:** All bundled CLIs (`t3`, `codex`, `claude`, `agy`, `git`, `gh`, `node`, `python3`, `uv`, `mise`, `cloudflared`, ...) live in `/usr/bin`, `/usr/local/bin`, or `/opt/t3code` inside the image, while persistent auth and threads live in `/home/podman`. Rebuilding or running `podman auto-update` upgrades tools cleanly without leaving stale binaries in volumes.
 
 ## Included Tools
 
 - **Orchestrator:** `t3` (T3 Code headless server + T3 Connect relay via `cloudflared`)
-- **Coding Agents:** `codex` (`@openai/codex`), `claude` (Claude Code), `agy` (Antigravity CLI)
+- **Coding Agents & Sandboxing:** `codex` (`@openai/codex`), `claude` (Claude Code), `agy` (Antigravity CLI), `bubblewrap` (`bwrap`), `socat`
 - **Containers:** `podman`, `podman-compose`, `fuse-overlayfs`, `pasta`, `crun`
-- **Dev Toolchains:** `git`, `git-lfs`, `gh`, `nodejs22` + `npm`, `python3` + `pip`, `uv` / `uvx`, `ripgrep`, `fd-find`, `jq`, `tmux`, `openssh-clients`, `make`, `gcc`
+- **Languages:** `nodejs22` + `npm` + Corepack (`pnpm` / `yarn` per project `packageManager`), `python3` + `pip` + `python3-devel`, `uv` / `uvx`, `rust` + `cargo` + `clippy` + `rustfmt`, `golang`, `mise` for any other runtime/version
+- **Build & Test:** `gcc`, `gcc-c++`, `cmake`, `make`, `pkg-config`, `openssl` (+ `-devel`), `sqlite` (+ `-devel`), `libffi-devel`, `zlib-ng-compat-devel`, `chromium` (system libraries for Playwright/Puppeteer), `psql`, `valkey-cli`, `just`, `shellcheck`
+- **CLI Utilities:** `git`, `git-lfs`, `gh`, `git-delta`, `ripgrep`, `fd-find`, `jq`, `tmux`, `nano`, `openssh-clients`, `patch`, `file`, `zip`, `unzip`, `xz`, `less`, `tree`, `lsof`, `hostname`, `nmap-ncat`, `iproute`, `iputils`, `bind-utils`, `strace`
+
+## Installing Additional Packages On Demand
+
+Only `/home/podman` (the `t3code-home` volume) persists; Quadlet recreates the container on every start, so anything written to `/usr` is lost. Each install route below survives restarts and image updates:
+
+- **Runtimes & CLIs (`mise`):** `mise use -g node@24`, `mise use -g python@3.12`, `mise use -g bun`, etc. (installed under `~/.local/share/mise`, shims first on `PATH`).
+- **Python (`uv`):** `uv tool install <pkg>`, `uv python install 3.13`.
+- **Node CLIs:** `npm install -g <pkg>` (prefix `~/.npm-global`) or `pnpm add -g <pkg>` (`$PNPM_HOME/bin`). Image-provided CLIs (`/usr/local/bin`) take precedence over same-named user installs, so a self-updated `codex` cannot shadow newer image versions.
+- **Rust/Go CLIs:** `cargo install <crate>`, `go install <module>@latest`.
+- **OS packages (`t3-pkg`):** `t3-pkg install <fedora-package>` runs `sudo dnf5 install` and records the package in `~/.config/t3code-cloud/packages.txt`; the entrypoint reinstalls the list in the background on every start (log: `~/.cache/t3code-cloud/pkg-restore.log`). `t3-pkg list|remove|forget|search` manage it.
+- **Services:** run databases etc. as inner containers with `podman run` / `podman-compose`.
+
+The `podman` user has passwordless `sudo` inside the container. This is only safe because the container runs **rootless** (container root maps to your host user, with no extra host privileges) — do not run this image with rootful Podman.
+
+Agent sandboxes (Claude Code's bubblewrap sandbox, Codex `workspace-write`) restrict writes to the project directory and set `no_new_privs`, so installs from a sandboxed command fail; agents must request to run the install outside the sandbox.
+
+### Agent instructions
+
+The image ships an environment guide at `/etc/t3code-cloud/agent-environment.md` telling agents what is installed and how to add more. Claude Code reads it as managed memory (`/etc/claude-code/CLAUDE.md`); the entrypoint keeps a managed block at the top of `~/.codex/AGENTS.md` and `~/.gemini/GEMINI.md`, preserving anything you write outside that block.
 
 ## Deploying with Rootless Podman Quadlet
 
@@ -28,6 +49,8 @@ Instead of mounting the host Podman socket (`/run/user/1000/podman/podman.sock`)
    cp quadlet/t3code.env.example ~/quadlet/t3code.env
    chmod 0600 ~/quadlet/t3code.env
    ```
+
+   When updating an existing deployment, re-copy `t3code.container` as well (it carries runtime options such as `Unmask=ALL` that the image cannot set).
 
 2. Reload and start the user service:
 
