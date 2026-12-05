@@ -6,6 +6,7 @@ Wants=network-online.target
 [Container]
 Image=ghcr.io/bruglet/t3code-cloud:latest
 ContainerName=t3code
+HostName=%H
 AutoUpdate=registry
 
 # Run as the unprivileged 'podman' user inside the container, mapped 1:1 to the host user
