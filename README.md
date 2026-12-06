@@ -46,11 +46,21 @@ The image ships an environment guide at `/etc/t3code-cloud/agent-environment.md`
    ```bash
    mkdir -p ~/t3code/workspaces
    cp quadlet/t3code.container ~/quadlet/t3code.container
+   cp quadlet/t3code-seccomp.json ~/quadlet/t3code-seccomp.json
    cp quadlet/t3code.env.example ~/quadlet/t3code.env
    chmod 0600 ~/quadlet/t3code.env
    ```
 
-   When updating an existing deployment, re-copy `t3code.container` as well (it carries runtime options such as `Unmask=ALL` that the image cannot set).
+   When updating an existing deployment, re-copy `t3code.container` and `t3code-seccomp.json` as well (they carry runtime options such as `Unmask=ALL` and the seccomp profile that the image cannot set).
+
+   `t3code-seccomp.json` is Podman's default seccomp profile with one change: `sethostname`/`setdomainname` are allowed without `CAP_SYS_ADMIN`, so agent sandboxes that create their own UTS namespace (Antigravity's `sbox`) can name it. These calls only affect namespaces the caller owns. To regenerate it from the host's current default profile:
+
+   ```bash
+   jq '.syscalls |= (map(if ((.includes.caps // []) == ["CAP_SYS_ADMIN"]) or ((.excludes.caps // []) == ["CAP_SYS_ADMIN"])
+         then .names -= ["sethostname","setdomainname"] else . end)
+       + [{"names":["sethostname","setdomainname"],"action":"SCMP_ACT_ALLOW","args":[],"includes":{},"excludes":{}}])' \
+     /usr/share/containers/seccomp.json > ~/quadlet/t3code-seccomp.json
+   ```
 
 2. Reload and start the user service:
 

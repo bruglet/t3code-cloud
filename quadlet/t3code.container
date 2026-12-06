@@ -17,9 +17,14 @@ UserNS=keep-id
 # Unmask=ALL lets agent sandboxes (bubblewrap for Claude Code / agy) mount a fresh /proc in a nested user+pid
 # namespace; with Podman's default masks the kernel refuses ("mount too revealing"). The container is rootless,
 # so the user namespace remains the security boundary.
+# Podman's default seccomp profile only allows sethostname/setdomainname with CAP_SYS_ADMIN, so Antigravity's
+# sandbox ("sbox: sethostname: operation not permitted") fails even in its own UTS namespace. This profile is the
+# default with just those two syscalls allowed; it adds no capabilities (AddCapability=SYS_ADMIN would give the
+# podman user CAP_SYS_ADMIN, and failed to start on Fedora IoT with "crun: capset: Operation not permitted").
 AddDevice=/dev/fuse:/dev/fuse:rwm
 SecurityLabelDisable=true
 Unmask=ALL
+SeccompProfile=%h/quadlet/t3code-seccomp.json
 
 # Loopback-only host binding (safe with T3 Connect or optional Tailscale Serve)
 PublishPort=127.0.0.1:3773:3773
