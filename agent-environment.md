@@ -29,3 +29,10 @@ Prefer the narrowest tool that works:
   or use the project's compose file with `podman-compose`.
 
 If a package is something every project will need, tell the user so it can be added to the image.
+
+## Skills (shared by Codex, Antigravity, and Claude Code)
+
+Put user-level skills in `~/.agents/skills/<name>/SKILL.md`, then run `t3-skills sync` so Claude Code
+sees them too (it links them into `~/.claude/skills`; don't create skills there directly).
+In a repo, use `.agents/skills/` and run `t3-skills project` once to link `.claude/skills` to it.
+MCP servers are shared through T3 Code's environment settings, not each harness's own config.

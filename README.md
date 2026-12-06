@@ -39,6 +39,13 @@ Agent sandboxes (Claude Code's bubblewrap sandbox, Codex `workspace-write`) rest
 
 The image ships an environment guide at `/etc/t3code-cloud/agent-environment.md` telling agents what is installed and how to add more. Claude Code reads it as managed memory (`/etc/claude-code/CLAUDE.md`); the entrypoint keeps a managed block at the top of `~/.codex/AGENTS.md` and `~/.gemini/GEMINI.md`, preserving anything you write outside that block.
 
+### Shared skills and MCP servers
+
+Switching between Codex, Claude Code, and Antigravity keeps the same skills and MCP servers:
+
+- **Skills:** keep them in `~/.agents/skills/<name>/SKILL.md`. Codex and Antigravity read that directory natively; Claude Code only reads `~/.claude/skills`, so `t3-skills sync` (also run by the entrypoint at startup) symlinks each shared skill there. It only creates and removes its own links, never touching real directories such as claude.ai's `~/.claude/skills/synced/`; a name already taken in `~/.claude/skills` is skipped with a warning. `t3-skills list` shows what each harness sees. In a repo, keep skills in `.agents/skills/` and run `t3-skills project` once to add a `.claude/skills -> ../.agents/skills` link.
+- **MCP servers:** add them to T3 Code's environment MCP list (per environment or per project, set from T3 Code or by asking an agent to use its `t3_mcp_server_update` tool) instead of each harness's own config. T3 Code passes that list to every Codex, Claude Code, and Antigravity session it starts. Connectors tied to a claude.ai account only reach Claude Code; add the service's own MCP server to share it.
+
 ## Deploying with Rootless Podman Quadlet
 
 1. Create the workspace directory and copy the Quadlet files:

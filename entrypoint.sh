@@ -25,6 +25,7 @@ mkdir -p \
   "$HOME/.codex" \
   "$HOME/.claude" \
   "$HOME/.gemini" \
+  "$HOME/.agents/skills" \
   "$HOME/.ssh" \
   "$T3CODE_WORKSPACE"
 
@@ -58,6 +59,12 @@ sync_agent_instructions() {
 }
 sync_agent_instructions "$HOME/.codex/AGENTS.md" || true
 sync_agent_instructions "$HOME/.gemini/GEMINI.md" || true
+
+# Shared skills: Codex and Antigravity read ~/.agents/skills natively; link them into ~/.claude/skills
+# for Claude Code (only symlinks it owns are created/removed; claude.ai's synced/ is untouched).
+if command -v t3-skills >/dev/null 2>&1; then
+  t3-skills sync || true
+fi
 
 # Reinstall OS packages added with t3-pkg (the container's /usr is recreated on every start).
 # Runs in the background so the server comes up immediately; log in ~/.cache/t3code-cloud/.

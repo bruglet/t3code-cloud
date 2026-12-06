@@ -1,0 +1,111 @@
+#!/usr/bin/env bash
+# t3-skills: share one set of agent skills across Codex, Antigravity, and Claude Code.
+#
+# Skills live in ~/.agents/skills/<name>/SKILL.md, which Codex and Antigravity read natively.
+# Claude Code only reads ~/.claude/skills, so `sync` links each shared skill there. It only ever
+# creates or removes symlinks that point into ~/.agents/skills; real directories in ~/.claude/skills
+# (such as claude.ai's `synced/`) are left alone. The entrypoint runs `sync` at startup.
+set -euo pipefail
+
+HOME="${HOME:-/home/podman}"
+SHARED="${T3SKILLS_SHARED_DIR:-$HOME/.agents/skills}"
+CLAUDE="${T3SKILLS_CLAUDE_DIR:-$HOME/.claude/skills}"
+
+usage() {
+  cat <<USAGE
+Usage: t3-skills <command>
+
+  sync             link every skill in $SHARED into $CLAUDE
+                   and remove links whose skill was deleted (runs at container start)
+  list             show shared skills and whether Claude Code can see them
+  project [dir]    in a repo (default: current dir), link .claude/skills -> ../.agents/skills
+                   so a project's .agents/skills reach Claude Code as well
+
+Create a shared skill as $SHARED/<name>/SKILL.md, then run \`t3-skills sync\`.
+USAGE
+}
+
+# True if the link at $1 points into the shared skills dir (relative or absolute).
+is_ours() {
+  local target
+  target="$(readlink "$1")" || return 1
+  [[ "$target" == ../../.agents/skills/* || "$target" == "$SHARED"/* ]]
+}
+
+sync() {
+  mkdir -p "$SHARED" "$CLAUDE"
+  local dir name link linked=0 skipped=0 removed=0
+
+  for dir in "$SHARED"/*/; do
+    [[ -f "$dir/SKILL.md" ]] || continue
+    name="$(basename "$dir")"
+    link="$CLAUDE/$name"
+    if [[ -L "$link" ]] && is_ours "$link"; then
+      continue
+    elif [[ -e "$link" || -L "$link" ]]; then
+      echo "t3-skills: skipping $name: $link already exists and is not a shared-skill link" >&2
+      skipped=$((skipped + 1))
+      continue
+    fi
+    if [[ "$SHARED" == "$HOME/.agents/skills" && "$CLAUDE" == "$HOME/.claude/skills" ]]; then
+      ln -s "../../.agents/skills/$name" "$link"
+    else
+      ln -s "$SHARED/$name" "$link"
+    fi
+    linked=$((linked + 1))
+  done
+
+  for link in "$CLAUDE"/*; do
+    if [[ -L "$link" ]] && is_ours "$link" && [[ ! -f "$link/SKILL.md" ]]; then
+      rm -f "$link"
+      removed=$((removed + 1))
+    fi
+  done
+
+  echo "t3-skills: linked $linked, removed $removed, skipped $skipped"
+}
+
+list() {
+  local dir name status
+  shopt -s nullglob
+  for dir in "$SHARED"/*/; do
+    [[ -f "$dir/SKILL.md" ]] || continue
+    name="$(basename "$dir")"
+    if [[ -L "$CLAUDE/$name" ]] && is_ours "$CLAUDE/$name"; then
+      status="all harnesses"
+    elif [[ -e "$CLAUDE/$name" ]]; then
+      status="Codex/Antigravity only (name taken in $CLAUDE)"
+    else
+      status="Codex/Antigravity only (run: t3-skills sync)"
+    fi
+    printf '%-32s %s\n' "$name" "$status"
+  done
+}
+
+project() {
+  local root="${1:-.}" link
+  root="$(cd "$root" && pwd)"
+  link="$root/.claude/skills"
+  mkdir -p "$root/.agents/skills" "$root/.claude"
+  if [[ -L "$link" && "$(readlink "$link")" == "../.agents/skills" ]]; then
+    echo "t3-skills: $link already links to ../.agents/skills"
+  elif [[ -e "$link" || -L "$link" ]]; then
+    echo "t3-skills: $link already exists; move its skills into $root/.agents/skills and remove it first" >&2
+    exit 1
+  else
+    ln -s ../.agents/skills "$link"
+    echo "t3-skills: linked $link -> ../.agents/skills"
+  fi
+}
+
+shopt -s nullglob
+cmd="${1:-}"
+[[ $# -gt 0 ]] && shift
+
+case "$cmd" in
+  sync) sync ;;
+  list|ls) list ;;
+  project) project "$@" ;;
+  -h|--help|help|"") usage ;;
+  *) usage >&2; exit 2 ;;
+esac

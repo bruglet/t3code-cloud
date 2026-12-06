@@ -123,8 +123,9 @@ RUN printf 'podman ALL=(ALL) NOPASSWD: ALL\n' > /etc/sudoers.d/podman \
 
 COPY entrypoint.sh /usr/local/bin/t3code-entrypoint
 COPY t3-pkg /usr/local/bin/t3-pkg
+COPY t3-skills /usr/local/bin/t3-skills
 COPY agent-environment.md /etc/t3code-cloud/agent-environment.md
-RUN chmod 0755 /usr/local/bin/t3code-entrypoint /usr/local/bin/t3-pkg \
+RUN chmod 0755 /usr/local/bin/t3code-entrypoint /usr/local/bin/t3-pkg /usr/local/bin/t3-skills \
     && chmod 0644 /etc/t3code-cloud/agent-environment.md \
     && mkdir -p /etc/claude-code \
     && ln -sf /etc/t3code-cloud/agent-environment.md /etc/claude-code/CLAUDE.md
@@ -167,6 +168,7 @@ RUN t3 --version \
     && delta --version \
     && sudo -n true \
     && t3-pkg list \
+    && t3-skills --help \
     && uv --version \
     && mise --version \
     && gcc --version \
