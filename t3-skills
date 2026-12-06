@@ -1,23 +1,30 @@
 #!/usr/bin/env bash
 # t3-skills: share one set of agent skills across Codex, Antigravity, and Claude Code.
 #
-# Skills live in ~/.agents/skills/<name>/SKILL.md, which Codex and Antigravity read natively.
-# Claude Code only reads ~/.claude/skills, so `sync` links each shared skill there. It only ever
-# creates or removes symlinks that point into ~/.agents/skills; real directories in ~/.claude/skills
-# (such as claude.ai's `synced/`) are left alone. The entrypoint runs `sync` at startup.
+# Skills live in ~/.agents/skills/<name>/SKILL.md, which Codex reads natively. `sync` adds links for
+# the others:
+#   - Claude Code only reads ~/.claude/skills, so each shared skill is linked there. Only symlinks that
+#     point into ~/.agents/skills are ever created or removed; real directories in ~/.claude/skills
+#     (such as claude.ai's `synced/`) are left alone.
+#   - Antigravity under T3 Code runs `agy acp` with a private GEMINI_HOME and ignores ~/.agents/skills;
+#     T3 links that profile's config/skills to ~/.gemini/config/skills when it exists, so `sync` makes
+#     ~/.gemini/config/skills a link to ~/.agents/skills.
+# The entrypoint runs `sync` at startup.
 set -euo pipefail
 
 HOME="${HOME:-/home/podman}"
 SHARED="${T3SKILLS_SHARED_DIR:-$HOME/.agents/skills}"
 CLAUDE="${T3SKILLS_CLAUDE_DIR:-$HOME/.claude/skills}"
+GEMINI="${T3SKILLS_GEMINI_DIR:-$HOME/.gemini/config/skills}"
 
 usage() {
   cat <<USAGE
 Usage: t3-skills <command>
 
-  sync             link every skill in $SHARED into $CLAUDE
-                   and remove links whose skill was deleted (runs at container start)
-  list             show shared skills and whether Claude Code can see them
+  sync             link every skill in $SHARED into $CLAUDE,
+                   remove links whose skill was deleted, and link $GEMINI
+                   to $SHARED for Antigravity (runs at container start)
+  list             show shared skills and which harnesses can see them
   project [dir]    in a repo (default: current dir), link .claude/skills -> ../.agents/skills
                    so a project's .agents/skills reach Claude Code as well
 
@@ -32,8 +39,34 @@ is_ours() {
   [[ "$target" == ../../.agents/skills/* || "$target" == "$SHARED"/* ]]
 }
 
+# Antigravity: link the whole directory, so new skills need no further syncing.
+sync_gemini() {
+  local rel=../../.agents/skills
+  if [[ -L "$GEMINI" ]]; then
+    local target
+    target="$(readlink "$GEMINI")"
+    [[ "$target" == "$rel" || "$target" == "$SHARED" ]] && return 0
+    echo "t3-skills: not linking $GEMINI: it already links to $target" >&2
+  elif [[ -e "$GEMINI" ]]; then
+    echo "t3-skills: not linking $GEMINI: it is a real directory; move its skills into $SHARED and remove it" >&2
+  else
+    mkdir -p "$(dirname "$GEMINI")"
+    if [[ "$SHARED" == "$HOME/.agents/skills" && "$GEMINI" == "$HOME/.gemini/config/skills" ]]; then
+      ln -s "$rel" "$GEMINI"
+    else
+      ln -s "$SHARED" "$GEMINI"
+    fi
+    echo "t3-skills: linked $GEMINI -> $SHARED"
+  fi
+}
+
+gemini_linked() {
+  [[ -L "$GEMINI" && "$(cd "$GEMINI" 2>/dev/null && pwd -P)" == "$(cd "$SHARED" && pwd -P)" ]]
+}
+
 sync() {
   mkdir -p "$SHARED" "$CLAUDE"
+  sync_gemini
   local dir name link linked=0 skipped=0 removed=0
 
   for dir in "$SHARED"/*/; do
@@ -68,17 +101,22 @@ sync() {
 list() {
   local dir name status
   shopt -s nullglob
+  if gemini_linked; then
+    echo "Antigravity: $GEMINI links to the shared skills"
+  else
+    echo "Antigravity: $GEMINI is not linked; T3 Code's Antigravity sessions won't see skills (run: t3-skills sync)"
+  fi
   for dir in "$SHARED"/*/; do
     [[ -f "$dir/SKILL.md" ]] || continue
     name="$(basename "$dir")"
     if [[ -L "$CLAUDE/$name" ]] && is_ours "$CLAUDE/$name"; then
-      status="all harnesses"
+      status="Claude Code: linked"
     elif [[ -e "$CLAUDE/$name" ]]; then
-      status="Codex/Antigravity only (name taken in $CLAUDE)"
+      status="Claude Code: not linked (name taken in $CLAUDE)"
     else
-      status="Codex/Antigravity only (run: t3-skills sync)"
+      status="Claude Code: not linked (run: t3-skills sync)"
     fi
-    printf '%-32s %s\n' "$name" "$status"
+    printf '%-36s %s\n' "$name" "$status"
   done
 }
 

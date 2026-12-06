@@ -43,7 +43,10 @@ The image ships an environment guide at `/etc/t3code-cloud/agent-environment.md`
 
 Switching between Codex, Claude Code, and Antigravity keeps the same skills and MCP servers:
 
-- **Skills:** keep them in `~/.agents/skills/<name>/SKILL.md`. Codex and Antigravity read that directory natively; Claude Code only reads `~/.claude/skills`, so `t3-skills sync` (also run by the entrypoint at startup) symlinks each shared skill there. It only creates and removes its own links, never touching real directories such as claude.ai's `~/.claude/skills/synced/`; a name already taken in `~/.claude/skills` is skipped with a warning. `t3-skills list` shows what each harness sees. In a repo, keep skills in `.agents/skills/` and run `t3-skills project` once to add a `.claude/skills -> ../.agents/skills` link.
+- **Skills:** keep them in `~/.agents/skills/<name>/SKILL.md`. Codex reads that directory natively. `t3-skills sync` (also run by the entrypoint at startup) links it for the others:
+  - Claude Code only reads `~/.claude/skills`, so each shared skill is symlinked there. Only its own links are created and removed, never real directories such as claude.ai's `~/.claude/skills/synced/`; a name already taken in `~/.claude/skills` is skipped with a warning.
+  - Antigravity reads `~/.agents/skills` when run as `agy`, but T3 Code runs it as `agy acp` with a private `GEMINI_HOME`, where it doesn't. T3 Code links that profile's skills to `~/.gemini/config/skills` when it exists, so `sync` makes `~/.gemini/config/skills` a symlink to `~/.agents/skills`.
+  - `t3-skills list` shows what each harness sees. In a repo, keep skills in `.agents/skills/` and run `t3-skills project` once to add a `.claude/skills -> ../.agents/skills` link.
 - **MCP servers:** add them to T3 Code's environment MCP list (per environment or per project, set from T3 Code or by asking an agent to use its `t3_mcp_server_update` tool) instead of each harness's own config. T3 Code passes that list to every Codex, Claude Code, and Antigravity session it starts. Connectors tied to a claude.ai account only reach Claude Code; add the service's own MCP server to share it.
 
 ## Deploying with Rootless Podman Quadlet
