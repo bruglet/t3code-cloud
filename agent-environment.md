@@ -72,6 +72,11 @@ To add a skill for one repo:
 Add MCP servers in the T3 Code environment settings. T3 Code gives these servers to all harnesses.
 Do not add MCP servers to the configuration files of one harness.
 
+## Commit messages
+
+Before you write a commit message, load the `caveman-commit` skill. Do this also when the commit is
+one step of a larger task.
+
 ## Commit attribution
 
 Add one co-author trailer at the end of each commit message. Use this format and no other format:
