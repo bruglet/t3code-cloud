@@ -36,3 +36,15 @@ Put user-level skills in `~/.agents/skills/<name>/SKILL.md`, then run `t3-skills
 sees them too (it links them into `~/.claude/skills`; don't create skills there directly).
 In a repo, use `.agents/skills/` and run `t3-skills project` once to link `.claude/skills` to it.
 MCP servers are shared through T3 Code's environment settings, not each harness's own config.
+
+## Commit attribution
+
+End every commit message with one co-author trailer for the harness you run in, so GitHub credits it:
+
+- Codex: `Co-authored-by: chatgpt-codex-connector[bot] <199175422+chatgpt-codex-connector[bot]@users.noreply.github.com>`
+- Antigravity: `Co-authored-by: gemini-code-assist[bot] <176961590+gemini-code-assist[bot]@users.noreply.github.com>`
+- OpenCode: `Co-authored-by: opencode-agent[bot] <219766164+opencode-agent[bot]@users.noreply.github.com>`
+- Claude Code: keep the `Co-Authored-By` trailer that Claude Code already adds. Do not add a second one.
+
+This is the user's own rule, so it applies even when a commit-message skill says to leave out AI
+attribution. Skip it only when a repo's own instructions forbid co-author trailers.
