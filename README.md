@@ -14,7 +14,7 @@ Instead of mounting the host Podman socket (`/run/user/1000/podman/podman.sock`)
 ## Included Tools
 
 - **Orchestrator:** `t3` (T3 Code headless server + T3 Connect relay via `cloudflared`)
-- **Coding Agents & Sandboxing:** `codex` (`@openai/codex`), `claude` (Claude Code), `agy` (Antigravity CLI), `opencode` (`opencode-ai`), `bubblewrap` (`bwrap`), `socat`
+- **Coding Agents & Sandboxing:** `codex` (`@openai/codex`), `claude` (Claude Code), `agy` (Antigravity CLI), `opencode` (`@opencode/cli`, OpenCode 2), `bubblewrap` (`bwrap`), `socat`
 - **Containers:** `podman`, `podman-compose`, `fuse-overlayfs`, `pasta`, `crun`
 - **Languages:** `nodejs22` + `npm` + Corepack (`pnpm` / `yarn` per project `packageManager`), `python3` + `pip` + `python3-devel`, `uv` / `uvx`, `rust` + `cargo` + `clippy` + `rustfmt`, `golang`, `mise` for any other runtime/version
 - **Build & Test:** `gcc`, `gcc-c++`, `cmake`, `make`, `pkg-config`, `openssl` (+ `-devel`), `sqlite` (+ `-devel`), `libffi-devel`, `zlib-ng-compat-devel`, `chromium` (system libraries for Playwright/Puppeteer), `psql`, `valkey-cli`, `just`, `shellcheck`

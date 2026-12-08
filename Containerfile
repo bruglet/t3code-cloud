@@ -99,7 +99,7 @@ RUN T3CODE_HOME=/opt/t3code T3CODE_INSTALL_BIN_DIR=/usr/local/bin \
 
 # Install OpenAI Codex CLI, OpenCode, and Corepack globally. Corepack provides pnpm/yarn shims that honour each
 # project's "packageManager" field (Fedora's nodejs22 does not ship Corepack).
-RUN npm install -g @openai/codex opencode-ai corepack \
+RUN npm install -g @openai/codex @opencode/cli corepack \
     && corepack enable --install-directory /usr/local/bin pnpm yarn \
     && npm cache clean --force
 
