@@ -39,7 +39,7 @@ Agent sandboxes (Claude Code's bubblewrap sandbox, Codex `workspace-write`) rest
 
 The image ships an environment guide at `/etc/t3code-cloud/agent-environment.md` telling agents what is installed and how to add more. Claude Code reads it as managed memory (`/etc/claude-code/CLAUDE.md`); the entrypoint keeps a managed block at the top of `~/.codex/AGENTS.md`, `~/.gemini/GEMINI.md`, and `~/.config/opencode/AGENTS.md`, preserving anything you write outside that block.
 
-The guide also asks each harness to end commits with a `Co-authored-by` trailer for itself, so GitHub lists the agent as a co-author: Claude Code keeps its own trailer, and Codex, Antigravity, and OpenCode use the GitHub bot accounts of OpenAI's Codex connector, Google's Gemini Code Assist, and OpenCode. To stop this, remove the "Commit attribution" section from `agent-environment.md`.
+The guide also asks every agent to end each commit with one trailer in the same format, `Co-authored-by: <model name> <email>` (for example `Co-authored-by: GPT-6.2 Sol <…>`), so `git log` shows which model made each change. Agents already know their model from the harness or from T3 Code. The email belongs to a GitHub account of the model maker (OpenAI's Codex connector bot, Google's Gemini Code Assist bot, or `noreply@anthropic.com`), or to OpenCode's bot for other makers, so GitHub shows an avatar. To stop this, remove the "Commit attribution" section from `agent-environment.md`.
 
 ### Shared skills and MCP servers
 
