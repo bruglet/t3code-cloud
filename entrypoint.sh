@@ -80,7 +80,7 @@ sync_agent_instructions() {
     if [[ -n "$rest" ]]; then
       printf '\n%s\n' "$rest"
     fi
-  } > "$write_target.tmp.$$"
+  } > "$write_target.tmp.$$" || { rm -f "$write_target.tmp.$$"; return 1; }
   if [[ -f "$write_target" ]]; then
     chmod --reference="$write_target" "$write_target.tmp.$$"
   fi
