@@ -38,16 +38,40 @@ chmod 0700 "$HOME/.ssh" "$T3CODE_HOME" 2>/dev/null || true
 AGENT_ENV_DOC=/etc/t3code-cloud/agent-environment.md
 sync_agent_instructions() {
   local target="$1" begin="<!-- t3code-cloud:begin (managed; edits inside are overwritten) -->"
-  local end="<!-- t3code-cloud:end -->" rest
+  local end="<!-- t3code-cloud:end -->" rest write_target
   [[ -r "$AGENT_ENV_DOC" ]] || return 0
   mkdir -p "$(dirname "$target")"
+  write_target="$target"
+  if [[ -L "$target" ]]; then
+    # Skip broken symlinks rather than replacing the link or creating its target.
+    [[ -e "$target" ]] || return 0
+    write_target="$(readlink -f "$target")"
+    mkdir -p "$(dirname "$write_target")"
+  fi
   rest=""
-  if [[ -f "$target" ]]; then
+  if [[ -f "$write_target" ]]; then
     rest="$(awk -v b="$begin" -v e="$end" '
-      $0 == b { skip = 1; next }
-      $0 == e { skip = 0; next }
-      !skip && (started || NF) { started = 1; print }
-    ' "$target")"
+      {
+        orig = $0
+        sub(/\r$/, "", $0)
+      }
+      $0 == b { if (!skip) n = 0; skip = 1; next }
+      $0 == e { n = 0; skip = 0; next }
+      skip {
+        buf[++n] = orig
+        bkeep[n] = (bstarted || NF)
+        if (bkeep[n]) bstarted = 1
+        next
+      }
+      !skip && (started || NF) { started = 1; print orig }
+      END {
+        if (skip) {
+          for (i = 1; i <= n; i++) {
+            if (bkeep[i]) print buf[i]
+          }
+        }
+      }
+    ' "$write_target")"
   fi
   {
     printf '%s\n' "$begin"
@@ -56,7 +80,11 @@ sync_agent_instructions() {
     if [[ -n "$rest" ]]; then
       printf '\n%s\n' "$rest"
     fi
-  } > "$target.tmp.$$" && mv "$target.tmp.$$" "$target"
+  } > "$write_target.tmp.$$"
+  if [[ -f "$write_target" ]]; then
+    chmod --reference="$write_target" "$write_target.tmp.$$"
+  fi
+  mv "$write_target.tmp.$$" "$write_target"
 }
 sync_agent_instructions "$HOME/.codex/AGENTS.md" || true
 sync_agent_instructions "$HOME/.gemini/GEMINI.md" || true
