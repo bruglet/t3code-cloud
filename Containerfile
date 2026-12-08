@@ -1,7 +1,7 @@
 FROM quay.io/podman/stable:latest
 
 LABEL org.opencontainers.image.source="https://github.com/bruglet/t3code-cloud" \
-      org.opencontainers.image.description="Headless T3 Code server with T3 Connect, isolated rootless Podman-in-Podman, Git, Codex, Claude Code, and Antigravity CLI" \
+      org.opencontainers.image.description="Headless T3 Code server with T3 Connect, isolated rootless Podman-in-Podman, Git, Codex, Claude Code, Antigravity CLI, and OpenCode" \
       org.opencontainers.image.licenses="MIT"
 
 USER root
@@ -97,9 +97,9 @@ RUN T3CODE_HOME=/opt/t3code T3CODE_INSTALL_BIN_DIR=/usr/local/bin \
     sh -c 'curl -fsSL https://t3.codes/install.sh | sh' \
     && chmod -R a+rX /opt/t3code
 
-# Install OpenAI Codex CLI and Corepack globally. Corepack provides pnpm/yarn shims that honour each
+# Install OpenAI Codex CLI, OpenCode, and Corepack globally. Corepack provides pnpm/yarn shims that honour each
 # project's "packageManager" field (Fedora's nodejs22 does not ship Corepack).
-RUN npm install -g @openai/codex corepack \
+RUN npm install -g @openai/codex opencode-ai corepack \
     && corepack enable --install-directory /usr/local/bin pnpm yarn \
     && npm cache clean --force
 
@@ -183,7 +183,8 @@ RUN t3 --version \
     && cloudflared --version \
     && codex --version \
     && claude --version \
-    && agy --version
+    && agy --version \
+    && opencode --version
 
 EXPOSE 3773
 

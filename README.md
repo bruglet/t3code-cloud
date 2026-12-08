@@ -9,12 +9,12 @@ Instead of mounting the host Podman socket (`/run/user/1000/podman/podman.sock`)
 - **Zero host container pollution:** `podman build`, `podman run`, images, and volumes created by coding agents stay inside the container's own `t3code-home` volume (`/home/podman/.local/share/containers`).
 - **No host control:** Agents cannot inspect, stop, or alter host services (`cloudflared`, `vaultwarden`, MCP servers, etc.).
 - **Scoped workspaces:** Only the dedicated workspace directory (`~/t3code/workspaces` -> `/workspace`) is bind-mounted into the container.
-- **Upgradable toolchain:** All bundled CLIs (`t3`, `codex`, `claude`, `agy`, `git`, `gh`, `node`, `python3`, `uv`, `mise`, `cloudflared`, ...) live in `/usr/bin`, `/usr/local/bin`, or `/opt/t3code` inside the image, while persistent auth and threads live in `/home/podman`. Rebuilding or running `podman auto-update` upgrades tools cleanly without leaving stale binaries in volumes.
+- **Upgradable toolchain:** All bundled CLIs (`t3`, `codex`, `claude`, `agy`, `opencode`, `git`, `gh`, `node`, `python3`, `uv`, `mise`, `cloudflared`, ...) live in `/usr/bin`, `/usr/local/bin`, or `/opt/t3code` inside the image, while persistent auth and threads live in `/home/podman`. Rebuilding or running `podman auto-update` upgrades tools cleanly without leaving stale binaries in volumes.
 
 ## Included Tools
 
 - **Orchestrator:** `t3` (T3 Code headless server + T3 Connect relay via `cloudflared`)
-- **Coding Agents & Sandboxing:** `codex` (`@openai/codex`), `claude` (Claude Code), `agy` (Antigravity CLI), `bubblewrap` (`bwrap`), `socat`
+- **Coding Agents & Sandboxing:** `codex` (`@openai/codex`), `claude` (Claude Code), `agy` (Antigravity CLI), `opencode` (`opencode-ai`), `bubblewrap` (`bwrap`), `socat`
 - **Containers:** `podman`, `podman-compose`, `fuse-overlayfs`, `pasta`, `crun`
 - **Languages:** `nodejs22` + `npm` + Corepack (`pnpm` / `yarn` per project `packageManager`), `python3` + `pip` + `python3-devel`, `uv` / `uvx`, `rust` + `cargo` + `clippy` + `rustfmt`, `golang`, `mise` for any other runtime/version
 - **Build & Test:** `gcc`, `gcc-c++`, `cmake`, `make`, `pkg-config`, `openssl` (+ `-devel`), `sqlite` (+ `-devel`), `libffi-devel`, `zlib-ng-compat-devel`, `chromium` (system libraries for Playwright/Puppeteer), `psql`, `valkey-cli`, `just`, `shellcheck`
@@ -26,7 +26,7 @@ Only `/home/podman` (the `t3code-home` volume) persists; Quadlet recreates the c
 
 - **Runtimes & CLIs (`mise`):** `mise use -g node@24`, `mise use -g python@3.12`, `mise use -g bun`, etc. (installed under `~/.local/share/mise`, shims first on `PATH`).
 - **Python (`uv`):** `uv tool install <pkg>`, `uv python install 3.13`.
-- **Node CLIs:** `npm install -g <pkg>` (prefix `~/.npm-global`) or `pnpm add -g <pkg>` (`$PNPM_HOME/bin`). Image-provided CLIs (`/usr/local/bin`) take precedence over same-named user installs, so a self-updated `codex` cannot shadow newer image versions.
+- **Node CLIs:** `npm install -g <pkg>` (prefix `~/.npm-global`) or `pnpm add -g <pkg>` (`$PNPM_HOME/bin`). Image-provided CLIs (`/usr/local/bin`) take precedence over same-named user installs, so a self-updated `codex` or `opencode` cannot shadow newer image versions.
 - **Rust/Go CLIs:** `cargo install <crate>`, `go install <module>@latest`.
 - **OS packages (`t3-pkg`):** `t3-pkg install <fedora-package>` runs `sudo dnf5 install` and records the package in `~/.config/t3code-cloud/packages.txt`; the entrypoint reinstalls the list in the background on every start (log: `~/.cache/t3code-cloud/pkg-restore.log`). `t3-pkg list|remove|forget|search` manage it.
 - **Services:** run databases etc. as inner containers with `podman run` / `podman-compose`.
@@ -37,17 +37,17 @@ Agent sandboxes (Claude Code's bubblewrap sandbox, Codex `workspace-write`) rest
 
 ### Agent instructions
 
-The image ships an environment guide at `/etc/t3code-cloud/agent-environment.md` telling agents what is installed and how to add more. Claude Code reads it as managed memory (`/etc/claude-code/CLAUDE.md`); the entrypoint keeps a managed block at the top of `~/.codex/AGENTS.md` and `~/.gemini/GEMINI.md`, preserving anything you write outside that block.
+The image ships an environment guide at `/etc/t3code-cloud/agent-environment.md` telling agents what is installed and how to add more. Claude Code reads it as managed memory (`/etc/claude-code/CLAUDE.md`); the entrypoint keeps a managed block at the top of `~/.codex/AGENTS.md`, `~/.gemini/GEMINI.md`, and `~/.config/opencode/AGENTS.md`, preserving anything you write outside that block.
 
 ### Shared skills and MCP servers
 
-Switching between Codex, Claude Code, and Antigravity keeps the same skills and MCP servers:
+Switching between Codex, Claude Code, Antigravity, and OpenCode keeps the same skills and MCP servers:
 
-- **Skills:** keep them in `~/.agents/skills/<name>/SKILL.md`. Codex reads that directory natively. `t3-skills sync` (also run by the entrypoint at startup) links it for the others:
+- **Skills:** keep them in `~/.agents/skills/<name>/SKILL.md`. Codex and OpenCode read that directory natively (OpenCode also reads `~/.claude/skills`, so a shared skill linked there shows up once under its name). `t3-skills sync` (also run by the entrypoint at startup) links it for the others:
   - Claude Code only reads `~/.claude/skills`, so each shared skill is symlinked there. Only its own links are created and removed, never real directories such as claude.ai's `~/.claude/skills/synced/`; a name already taken in `~/.claude/skills` is skipped with a warning.
   - Antigravity reads `~/.agents/skills` when run as `agy`, but T3 Code runs it as `agy acp` with a private `GEMINI_HOME`, where it doesn't. T3 Code links that profile's skills to `~/.gemini/config/skills` when it exists, so `sync` makes `~/.gemini/config/skills` a symlink to `~/.agents/skills`.
   - `t3-skills list` shows what each harness sees. In a repo, keep skills in `.agents/skills/` and run `t3-skills project` once to add a `.claude/skills -> ../.agents/skills` link.
-- **MCP servers:** add them to T3 Code's environment MCP list (per environment or per project, set from T3 Code or by asking an agent to use its `t3_mcp_server_update` tool) instead of each harness's own config. T3 Code passes that list to every Codex, Claude Code, and Antigravity session it starts. Connectors tied to a claude.ai account only reach Claude Code; add the service's own MCP server to share it.
+- **MCP servers:** add them to T3 Code's environment MCP list (per environment or per project, set from T3 Code or by asking an agent to use its `t3_mcp_server_update` tool) instead of each harness's own config. T3 Code passes that list to every Codex, Claude Code, Antigravity, and OpenCode session it starts. Connectors tied to a claude.ai account only reach Claude Code; add the service's own MCP server to share it.
 
 ## Deploying with Rootless Podman Quadlet
 
@@ -96,4 +96,5 @@ Switching between Codex, Claude Code, and Antigravity keeps the same skills and 
    podman exec -it t3code codex login --device-auth
    podman exec -it t3code claude auth login
    podman exec -it t3code agy auth login
+   podman exec -it t3code opencode auth login
    ```

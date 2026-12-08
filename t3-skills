@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# t3-skills: share one set of agent skills across Codex, Antigravity, and Claude Code.
+# t3-skills: share one set of agent skills across Codex, Antigravity, Claude Code, and OpenCode.
 #
-# Skills live in ~/.agents/skills/<name>/SKILL.md, which Codex reads natively. `sync` adds links for
+# Skills live in ~/.agents/skills/<name>/SKILL.md, which Codex and OpenCode read natively. `sync` adds links for
 # the others:
 #   - Claude Code only reads ~/.claude/skills, so each shared skill is linked there. Only symlinks that
 #     point into ~/.agents/skills are ever created or removed; real directories in ~/.claude/skills

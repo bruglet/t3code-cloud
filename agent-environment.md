@@ -30,7 +30,7 @@ Prefer the narrowest tool that works:
 
 If a package is something every project will need, tell the user so it can be added to the image.
 
-## Skills (shared by Codex, Antigravity, and Claude Code)
+## Skills (shared by Codex, Antigravity, Claude Code, and OpenCode)
 
 Put user-level skills in `~/.agents/skills/<name>/SKILL.md`, then run `t3-skills sync` so Claude Code
 sees them too (it links them into `~/.claude/skills`; don't create skills there directly).

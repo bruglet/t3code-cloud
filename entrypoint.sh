@@ -25,6 +25,7 @@ mkdir -p \
   "$HOME/.codex" \
   "$HOME/.claude" \
   "$HOME/.gemini" \
+  "$HOME/.config/opencode" \
   "$HOME/.agents/skills" \
   "$HOME/.ssh" \
   "$T3CODE_WORKSPACE"
@@ -59,9 +60,10 @@ sync_agent_instructions() {
 }
 sync_agent_instructions "$HOME/.codex/AGENTS.md" || true
 sync_agent_instructions "$HOME/.gemini/GEMINI.md" || true
+sync_agent_instructions "$HOME/.config/opencode/AGENTS.md" || true
 
-# Shared skills: Codex and Antigravity read ~/.agents/skills natively; link them into ~/.claude/skills
-# for Claude Code (only symlinks it owns are created/removed; claude.ai's synced/ is untouched).
+# Shared skills: Codex and OpenCode read ~/.agents/skills natively; link them into ~/.claude/skills
+# for Claude Code and ~/.gemini/config/skills for Antigravity (only symlinks it owns are created/removed; claude.ai's synced/ is untouched).
 if command -v t3-skills >/dev/null 2>&1; then
   t3-skills sync || true
 fi
