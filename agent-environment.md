@@ -88,7 +88,7 @@ includes subagents and delegates. Use this format only:
 Use the display name of the model, without the reasoning effort. If you do not know the model, use
 the name of its harness. Use the email of the maker of the model:
 
-- OpenAI: `199175422+chatgpt-codex-connector[bot]@users.noreply.github.com`
+- OpenAI: `267193182+codex@users.noreply.github.com`
 - Google: `176961590+gemini-code-assist[bot]@users.noreply.github.com`
 - Anthropic: `noreply@anthropic.com`
 - Other or unknown: `219766164+opencode-agent[bot]@users.noreply.github.com` in OpenCode, else
