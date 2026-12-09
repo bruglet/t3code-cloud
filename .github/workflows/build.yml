@@ -6,13 +6,85 @@ on:
       - main
   pull_request:
   workflow_dispatch:
+  schedule:
+    # 11:00 UTC = 3am Pacific (4am during daylight saving time). Picks up new agent CLI and T3 Code releases.
+    - cron: "0 11 * * *"
 
 concurrency:
   group: build-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
+  resolve:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: read
+    outputs:
+      t3: ${{ steps.versions.outputs.t3 }}
+      codex: ${{ steps.versions.outputs.codex }}
+      opencode: ${{ steps.versions.outputs.opencode }}
+      claude: ${{ steps.versions.outputs.claude }}
+      agy: ${{ steps.versions.outputs.agy }}
+      summary: ${{ steps.versions.outputs.summary }}
+      build: ${{ steps.check.outputs.build }}
+
+    steps:
+      - name: Resolve latest tool versions
+        id: versions
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          command -v skopeo >/dev/null || { sudo apt-get update -q && sudo apt-get install -y -q skopeo; }
+          t3="$(gh api repos/pingdotgg/t3code/releases/latest --jq .tag_name)"
+          t3="${t3#v}"
+          codex="$(npm view @openai/codex version)"
+          opencode="$(npm view @opencode/cli version)"
+          claude="$(curl -fsSL https://downloads.claude.ai/claude-code-releases/latest)"
+          agy="$(curl -fsSL https://antigravity-cli-auto-updater-974169037036.us-central1.run.app/manifests/linux_amd64.json | jq -r .version)"
+          base="$(skopeo inspect --format '{{.Digest}}' docker://quay.io/podman/stable:latest)"
+          for v in "$t3" "$codex" "$opencode" "$claude" "$agy"; do
+            [[ "$v" =~ ^[0-9]+\.[0-9]+\.[0-9]+ ]] || { echo "::error::Unexpected version string: '$v'"; exit 1; }
+          done
+          summary="t3=$t3 codex=$codex claude=$claude opencode=$opencode agy=$agy base=$base"
+          {
+            echo "t3=$t3"
+            echo "codex=$codex"
+            echo "opencode=$opencode"
+            echo "claude=$claude"
+            echo "agy=$agy"
+            echo "summary=$summary"
+          } >> "$GITHUB_OUTPUT"
+          echo "$summary"
+
+      - name: Skip nightly build when nothing changed
+        id: check
+        env:
+          SUMMARY: ${{ steps.versions.outputs.summary }}
+          REGISTRY_USER: ${{ github.actor }}
+          REGISTRY_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          IMAGE: ghcr.io/${{ github.repository }}:latest
+        run: |
+          set -euo pipefail
+          if [[ "${{ github.event_name }}" != "schedule" ]]; then
+            echo "build=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          current="$(skopeo inspect --creds "$REGISTRY_USER:$REGISTRY_TOKEN" "docker://$IMAGE" 2>/dev/null \
+            | jq -r '.Labels["t3code-cloud.tool-versions"] // empty' || true)"
+          if [[ "$current" == "$SUMMARY" ]]; then
+            echo "No upstream changes since the last image; skipping the build."
+            echo "build=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "Published image: ${current:-<none>}"
+            echo "Upstream now:    $SUMMARY"
+            echo "build=true" >> "$GITHUB_OUTPUT"
+          fi
+
   build-and-push:
+    needs: resolve
+    if: needs.resolve.outputs.build == 'true'
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -41,6 +113,7 @@ jobs:
           tags: |
             type=raw,value=latest,enable={{is_default_branch}}
             type=sha,prefix=sha-
+            type=schedule,pattern=nightly-{{date 'YYYYMMDD'}}
 
       - name: Build and push
         uses: docker/build-push-action@v6
@@ -50,5 +123,12 @@ jobs:
           push: ${{ github.event_name != 'pull_request' }}
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
+          build-args: |
+            T3CODE_VERSION=${{ needs.resolve.outputs.t3 }}
+            CODEX_VERSION=${{ needs.resolve.outputs.codex }}
+            OPENCODE_VERSION=${{ needs.resolve.outputs.opencode }}
+            CLAUDE_VERSION=${{ needs.resolve.outputs.claude }}
+            AGY_VERSION=${{ needs.resolve.outputs.agy }}
+            TOOL_VERSIONS=${{ needs.resolve.outputs.summary }}
           cache-from: type=gha
           cache-to: type=gha,mode=max

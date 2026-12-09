@@ -20,6 +20,17 @@ Instead of mounting the host Podman socket (`/run/user/1000/podman/podman.sock`)
 - **Build & Test:** `gcc`, `gcc-c++`, `cmake`, `make`, `pkg-config`, `openssl` (+ `-devel`), `sqlite` (+ `-devel`), `libffi-devel`, `zlib-ng-compat-devel`, `chromium` (system libraries for Playwright/Puppeteer), `psql`, `valkey-cli`, `just`, `shellcheck`
 - **CLI Utilities:** `git`, `git-lfs`, `gh`, `git-delta`, `ripgrep`, `fd-find`, `jq`, `tmux`, `nano`, `openssh-clients`, `patch`, `file`, `zip`, `unzip`, `xz`, `less`, `tree`, `lsof`, `hostname`, `nmap-ncat`, `iproute`, `iputils`, `bind-utils`, `strace`
 
+## Staying Up to Date
+
+The agent CLIs (`codex`, `claude`, `agy`, `opencode`) and T3 Code (`t3`) are installed when the image is built, so they only change when a new image is published:
+
+- **Every build installs the newest releases.** The workflow looks up the latest T3 Code, Codex, Claude Code, OpenCode, and Antigravity versions first and passes them to the build as exact versions. A new release rebuilds only the layers from that tool onward; unchanged tools come from the build cache.
+- **Nightly build at 3am Pacific** (11:00 UTC, 4am during daylight saving time). It is skipped when nothing changed since the published image (same tool versions and same `quay.io/podman/stable` base digest), so `podman auto-update` only restarts the container when there is something new. Nightly images are also tagged `nightly-YYYYMMDD` for rollback.
+- **Manual build:** run the workflow from the GitHub Actions tab ("Run workflow").
+- **See what an image contains:** the `t3code-cloud.tool-versions` label lists the versions, for example `podman image inspect ghcr.io/bruglet/t3code-cloud:latest --format '{{index .Labels "t3code-cloud.tool-versions"}}'`.
+
+Updating a tool from inside the container (`npm install -g`, a self-update, or T3 Code's provider update) does not stick: the image's copies in `/usr/local/bin` come first on `PATH`. Let the next image update them instead.
+
 ## Installing Additional Packages On Demand
 
 Only `/home/podman` (the `t3code-home` volume) persists; Quadlet recreates the container on every start, so anything written to `/usr` is lost. Each install route below survives restarts and image updates:

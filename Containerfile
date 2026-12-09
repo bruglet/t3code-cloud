@@ -91,26 +91,36 @@ RUN arch="$(uname -m)" \
         -o /usr/local/bin/cloudflared \
     && chmod 0755 /usr/local/bin/cloudflared
 
+# Agent CLIs and T3 Code. The *_VERSION build args pin exact releases; CI resolves the newest ones on every
+# build (and nightly), so a changed version invalidates that layer's cache. Empty/"latest" installs the newest.
+
 # Install T3 Code CLI into /opt/t3code + /usr/local/bin/t3 (runtime state stays in /home/podman/.t3)
 ARG T3CODE_CHANNEL=stable
-RUN T3CODE_HOME=/opt/t3code T3CODE_INSTALL_BIN_DIR=/usr/local/bin \
+ARG T3CODE_VERSION=
+RUN T3CODE_HOME=/opt/t3code T3CODE_INSTALL_BIN_DIR=/usr/local/bin T3CODE_VERSION="${T3CODE_VERSION}" \
     sh -c 'curl -fsSL https://t3.codes/install.sh | sh' \
     && chmod -R a+rX /opt/t3code
 
 # Install OpenAI Codex CLI, OpenCode, and Corepack globally. Corepack provides pnpm/yarn shims that honour each
 # project's "packageManager" field (Fedora's nodejs22 does not ship Corepack).
-RUN npm install -g @openai/codex @opencode/cli corepack \
+ARG CODEX_VERSION=latest
+ARG OPENCODE_VERSION=latest
+RUN npm install -g "@openai/codex@${CODEX_VERSION}" "@opencode/cli@${OPENCODE_VERSION}" corepack \
     && corepack enable --install-directory /usr/local/bin pnpm yarn \
     && npm cache clean --force
 
 # Install Claude Code standalone binary into /usr/local/bin/claude
+ARG CLAUDE_VERSION=latest
 RUN mkdir -p /opt/claude-home \
-    && HOME=/opt/claude-home bash -c 'curl -fsSL https://claude.ai/install.sh | bash' \
+    && HOME=/opt/claude-home bash -c 'curl -fsSL https://claude.ai/install.sh | bash -s -- "$CLAUDE_VERSION"' \
     && install -m 0755 "$(readlink -f /opt/claude-home/.local/bin/claude)" /usr/local/bin/claude \
     && rm -rf /opt/claude-home
 
-# Install Google Antigravity CLI (agy) into /usr/local/bin/agy
-RUN curl -fsSL https://antigravity.google/cli/install.sh \
+# Install Google Antigravity CLI (agy) into /usr/local/bin/agy. Its installer always takes the newest release;
+# AGY_VERSION only marks which release that is, so the layer rebuilds when it changes.
+ARG AGY_VERSION=latest
+RUN echo "Antigravity CLI ${AGY_VERSION}" \
+    && curl -fsSL https://antigravity.google/cli/install.sh \
     | bash -s -- --dir /usr/local/bin \
     && chmod 0755 /usr/local/bin/agy
 
@@ -185,6 +195,10 @@ RUN t3 --version \
     && claude --version \
     && agy --version \
     && opencode --version
+
+# Resolved versions (and base image digest) this image was built from; CI compares it to skip no-op nightlies.
+ARG TOOL_VERSIONS=
+LABEL t3code-cloud.tool-versions="${TOOL_VERSIONS}"
 
 EXPOSE 3773
 
