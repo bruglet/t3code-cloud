@@ -9,6 +9,7 @@ export COREPACK_ENABLE_DOWNLOAD_PROMPT="${COREPACK_ENABLE_DOWNLOAD_PROMPT:-0}"
 T3CODE_PORT="${T3CODE_PORT:-3773}"
 T3CODE_WORKSPACE="${T3CODE_WORKSPACE:-/workspace}"
 T3CODE_LAN="${T3CODE_LAN:-true}"
+T3CODE_SSH="${T3CODE_SSH:-true}"
 
 # Ensure persistent user state, user-space package dirs, and inner Podman directories exist
 mkdir -p \
@@ -113,6 +114,110 @@ fi
 if ! git config --global init.defaultBranch >/dev/null 2>&1; then
   git config --global init.defaultBranch main
 fi
+
+sync_ssh_authorized_keys() {
+  local raw="${SSH_AUTHORIZED_KEYS:-}" auth_keys="$HOME/.ssh/authorized_keys" line
+  [[ -n "$raw" ]] || return 0
+  mkdir -p "$HOME/.ssh"
+  chmod 0700 "$HOME/.ssh"
+  if [[ ! -f "$auth_keys" ]]; then
+    install -m 0600 /dev/null "$auth_keys"
+  else
+    chmod 0600 "$auth_keys"
+  fi
+  while IFS= read -r line || [[ -n "$line" ]]; do
+    line="${line%$'\r'}"
+    [[ -z "${line//[[:space:]]/}" || "$line" == \#* ]] && continue
+    if ! grep -qxF -- "$line" "$auth_keys"; then
+      if [[ -s "$auth_keys" && "$(tail -c1 "$auth_keys" | wc -l)" -eq 0 ]]; then
+        printf '\n' >> "$auth_keys"
+      fi
+      printf '%s\n' "$line" >> "$auth_keys"
+    fi
+  done <<< "$raw"
+}
+
+build_sshd_setenv() {
+  local -a pairs=(
+    "HOME=$HOME"
+    "T3CODE_HOME=$T3CODE_HOME"
+    "T3CODE_PORT=$T3CODE_PORT"
+    "T3CODE_WORKSPACE=$T3CODE_WORKSPACE"
+    "T3CODE_LAN=$T3CODE_LAN"
+    "NPM_CONFIG_PREFIX=$NPM_CONFIG_PREFIX"
+    "PNPM_HOME=$PNPM_HOME"
+    "COREPACK_ENABLE_DOWNLOAD_PROMPT=$COREPACK_ENABLE_DOWNLOAD_PROMPT"
+    "PATH=$PATH"
+  )
+  [[ -n "${T3CODE_HOST:-}" ]] && pairs+=("T3CODE_HOST=$T3CODE_HOST")
+  local item out=""
+  for item in "${pairs[@]}"; do
+    item="${item//$'\n'/}"
+    item="${item//\"/}"
+    if [[ "$item" == *[[:space:]]* ]]; then
+      out+="${out:+ }\"$item\""
+    else
+      out+="${out:+ }$item"
+    fi
+  done
+  printf '%s' "$out"
+}
+
+SSHD_BIN="${T3CODE_SSHD_BIN:-/usr/sbin/sshd}"
+SSHD_CONFIG="${T3CODE_SSHD_CONFIG:-/etc/t3code-cloud/sshd_config}"
+
+start_sshd() {
+  case "${T3CODE_SSH,,}" in
+    false|0|no|off) return 0 ;;
+  esac
+  [[ -x "$SSHD_BIN" && -r "$SSHD_CONFIG" ]] || return 0
+
+  local ssh_dir="$HOME/.config/t3code-cloud/ssh"
+  local cache_dir="$HOME/.cache/t3code-cloud"
+  local ssh_log="$cache_dir/sshd.log"
+  local type key ssh_env
+
+  mkdir -p "$ssh_dir" "$cache_dir"
+  chmod 0700 "$ssh_dir"
+  chmod go-w "$HOME" 2>/dev/null || true
+
+  for type in ed25519 rsa; do
+    key="$ssh_dir/ssh_host_${type}_key"
+    if [[ ! -f "$key" ]]; then
+      ssh-keygen -q -t "$type" -N '' -f "$key"
+    fi
+    chmod 0600 "$key"
+    [[ -f "${key}.pub" ]] && chmod 0644 "${key}.pub"
+  done
+
+  sync_ssh_authorized_keys
+  ssh_env="$(build_sshd_setenv)"
+  : > "$ssh_log"
+
+  (
+    local failures=0 start_ts
+    while true; do
+      start_ts=$SECONDS
+      "$SSHD_BIN" -D -e -f "$SSHD_CONFIG" \
+        -o "HostKey=$ssh_dir/ssh_host_ed25519_key" \
+        -o "HostKey=$ssh_dir/ssh_host_rsa_key" \
+        -o "SetEnv=$ssh_env" \
+        >>"$ssh_log" 2>&1 || true
+      if (( SECONDS - start_ts < 5 )); then
+        failures=$((failures + 1))
+        if (( failures >= 5 )); then
+          printf 't3code-entrypoint: sshd exited immediately %d times; stopping restart loop\n' "$failures" >>"$ssh_log"
+          break
+        fi
+      else
+        failures=0
+      fi
+      sleep 5
+    done
+  ) &
+}
+
+( start_sshd ) || echo "t3code-entrypoint: warning: SSH setup failed; continuing without sshd" >&2
 
 args=(
   serve

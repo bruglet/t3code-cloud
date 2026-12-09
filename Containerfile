@@ -43,6 +43,7 @@ RUN dnf5 -y install --setopt=install_weak_deps=False \
         nodejs22 \
         nodejs22-npm \
         openssh-clients \
+        openssh-server \
         openssl \
         openssl-devel \
         patch \
@@ -135,8 +136,9 @@ COPY entrypoint.sh /usr/local/bin/t3code-entrypoint
 COPY t3-pkg /usr/local/bin/t3-pkg
 COPY t3-skills /usr/local/bin/t3-skills
 COPY agent-environment.md /etc/t3code-cloud/agent-environment.md
+COPY sshd_config /etc/t3code-cloud/sshd_config
 RUN chmod 0755 /usr/local/bin/t3code-entrypoint /usr/local/bin/t3-pkg /usr/local/bin/t3-skills \
-    && chmod 0644 /etc/t3code-cloud/agent-environment.md \
+    && chmod 0644 /etc/t3code-cloud/agent-environment.md /etc/t3code-cloud/sshd_config \
     && mkdir -p /etc/claude-code \
     && ln -sf /etc/t3code-cloud/agent-environment.md /etc/claude-code/CLAUDE.md
 
@@ -194,12 +196,16 @@ RUN t3 --version \
     && codex --version \
     && claude --version \
     && agy --version \
-    && opencode --version
+    && opencode --version \
+    && /usr/sbin/sshd -V \
+    && ssh-keygen -q -t ed25519 -N '' -f /tmp/sshd-check-key \
+    && /usr/sbin/sshd -t -f /etc/t3code-cloud/sshd_config -o HostKey=/tmp/sshd-check-key -o PidFile=/tmp/sshd-check.pid \
+    && rm -f /tmp/sshd-check-key /tmp/sshd-check-key.pub
 
 # Resolved versions (and base image digest) this image was built from; CI compares it to skip no-op nightlies.
 ARG TOOL_VERSIONS=
 LABEL t3code-cloud.tool-versions="${TOOL_VERSIONS}"
 
-EXPOSE 3773
+EXPOSE 22 3773
 
 ENTRYPOINT ["/usr/local/bin/t3code-entrypoint"]

@@ -1,0 +1,28 @@
+# SSH server configuration for t3code-cloud (runs unprivileged as user podman).
+# Avoid Fedora's /etc/ssh/sshd_config because its drop-ins enable UsePAM yes.
+# HostKey paths are passed by t3code-entrypoint via -o HostKey=... under ~/.config/t3code-cloud/ssh/.
+
+Port 22
+ListenAddress 0.0.0.0
+ListenAddress ::
+
+PidFile /tmp/sshd.pid
+AuthorizedKeysFile .ssh/authorized_keys
+
+PubkeyAuthentication yes
+PasswordAuthentication no
+KbdInteractiveAuthentication no
+PermitRootLogin no
+AllowUsers podman
+UsePAM no
+
+AllowTcpForwarding yes
+AllowStreamLocalForwarding yes
+X11Forwarding no
+UseDNS no
+AcceptEnv LANG LC_*
+
+ClientAliveInterval 60
+ClientAliveCountMax 3
+
+Subsystem sftp internal-sftp

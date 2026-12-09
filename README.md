@@ -18,7 +18,7 @@ Instead of mounting the host Podman socket (`/run/user/1000/podman/podman.sock`)
 - **Containers:** `podman`, `podman-compose`, `fuse-overlayfs`, `pasta`, `crun`
 - **Languages:** `nodejs22` + `npm` + Corepack (`pnpm` / `yarn` per project `packageManager`), `python3` + `pip` + `python3-devel`, `uv` / `uvx`, `rust` + `cargo` + `clippy` + `rustfmt`, `golang`, `mise` for any other runtime/version
 - **Build & Test:** `gcc`, `gcc-c++`, `cmake`, `make`, `pkg-config`, `openssl` (+ `-devel`), `sqlite` (+ `-devel`), `libffi-devel`, `zlib-ng-compat-devel`, `chromium` (system libraries for Playwright/Puppeteer), `psql`, `valkey-cli`, `just`, `shellcheck`
-- **CLI Utilities:** `git`, `git-lfs`, `gh`, `git-delta`, `ripgrep`, `fd-find`, `jq`, `tmux`, `nano`, `openssh-clients`, `patch`, `file`, `zip`, `unzip`, `xz`, `less`, `tree`, `lsof`, `hostname`, `nmap-ncat`, `iproute`, `iputils`, `bind-utils`, `strace`
+- **CLI Utilities:** `git`, `git-lfs`, `gh`, `git-delta`, `ripgrep`, `fd-find`, `jq`, `tmux`, `nano`, `openssh-clients`, `openssh-server` (`sshd`), `patch`, `file`, `zip`, `unzip`, `xz`, `less`, `tree`, `lsof`, `hostname`, `nmap-ncat`, `iproute`, `iputils`, `bind-utils`, `strace`
 
 ## Staying Up to Date
 
@@ -74,7 +74,7 @@ Switching between Codex, Claude Code, Antigravity, and OpenCode keeps the same s
    chmod 0600 ~/quadlet/t3code.env
    ```
 
-   When updating an existing deployment, re-copy `t3code.container` and `t3code-seccomp.json` as well (they carry runtime options such as `Unmask=ALL` and the seccomp profile that the image cannot set).
+   When updating an existing deployment, re-copy `t3code.container` and `t3code-seccomp.json` as well (they carry runtime options such as `Unmask=ALL`, the seccomp profile, `PublishPort=2222:22`, and `Sysctl=net.ipv4.ip_unprivileged_port_start=22` that the image cannot set).
 
    `t3code-seccomp.json` is Podman's default seccomp profile with one change: `sethostname`/`setdomainname` are allowed without `CAP_SYS_ADMIN`, so agent sandboxes that create their own UTS namespace (Antigravity's `sbox`) can name it. These calls only affect namespaces the caller owns. To regenerate it from the host's current default profile:
 
@@ -111,3 +111,49 @@ Switching between Codex, Claude Code, Antigravity, and OpenCode keeps the same s
    podman exec -it t3code agy auth login
    podman exec -it t3code opencode auth login
    ```
+
+## SSH Access (T3 desktop failover & Open in VS Code)
+
+The container runs an unprivileged `sshd` as `podman` on container port `22` (enabled via `Sysctl=net.ipv4.ip_unprivileged_port_start=22` inside the container network namespace) and Quadlet publishes it on host port `2222` so it does not conflict with the host's own SSH server. This enables:
+
+1. **T3 Connect failover:** adding an SSH environment in the T3 Code desktop app connects over SSH, discovers the running `t3` server, and port-forwards to it directly.
+2. **Open in VS Code:** `t3` only advertises the remote VS Code link (`vscode://vscode-remote/ssh-remote+podman@<hostname>.local/<path>`) when something listens on port `22` inside the container.
+
+Authentication is public-key only (passwords and root login are disabled). Host keys are generated once in `~/.config/t3code-cloud/ssh/`, so the host-key fingerprint persists across container restarts and image updates.
+
+1. Add your SSH public key(s), either in `~/quadlet/t3code.env` (newline-separated keys; appended on startup without removing existing keys):
+
+   ```bash
+   SSH_AUTHORIZED_KEYS="ssh-ed25519 AAAA... you@laptop"
+   ```
+
+   or directly into the running container:
+
+   ```bash
+   podman exec -i t3code sh -c 'cat >> ~/.ssh/authorized_keys' < ~/.ssh/id_ed25519.pub
+   ```
+
+2. Open port `2222/tcp` on the host firewall if needed:
+
+   ```bash
+   sudo firewall-cmd --permanent --add-port=2222/tcp && sudo firewall-cmd --reload
+   ```
+
+3. On your client machine, configure `~/.ssh/config`. For T3 desktop's **Add SSH environment** (failover to T3 Connect):
+
+   ```sshconfig
+   Host t3code
+     HostName mercury        # or tailnet name/IP
+     Port 2222
+     User podman
+   ```
+
+   For T3 Code's **Open in VS Code** button, whose link targets `podman@<hostname>.local:22` (which would otherwise hit the host's `sshd`; `Match user` matches the remote user):
+
+   ```sshconfig
+   Match host mercury.local user podman
+     Port 2222
+     # HostName mercury       # uncomment (tailnet name/IP also works) if mercury.local doesn't resolve via mDNS
+   ```
+
+To disable the container SSH server, set `T3CODE_SSH=false` (or `0`) in `~/quadlet/t3code.env` and restart the service. Server logs are written to `~/.cache/t3code-cloud/sshd.log`.

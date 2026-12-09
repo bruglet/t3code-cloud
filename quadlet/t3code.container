@@ -29,6 +29,12 @@ SeccompProfile=%h/quadlet/t3code-seccomp.json
 # Loopback-only host binding (safe with T3 Connect or optional Tailscale Serve)
 PublishPort=127.0.0.1:3773:3773
 
+# Expose container SSH on host port 2222 so it does not collide with the host's own sshd on port 22
+# (T3 itself stays loopback-only on 3773). T3 only advertises "Open in VS Code" when sshd listens on
+# port 22 inside the container netns, which requires raising this namespaced unprivileged port floor.
+PublishPort=2222:22
+Sysctl=net.ipv4.ip_unprivileged_port_start=22
+
 # Persistent state volumes (isolated from host Quadlets, settings, and bulk storage)
 Volume=t3code-home:/home/podman:U
 Volume=%h/t3code/workspaces:/workspace

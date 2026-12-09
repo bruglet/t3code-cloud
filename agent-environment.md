@@ -19,7 +19,8 @@ The image contains these tools:
 - Chromium, with the system libraries for Playwright and Puppeteer
 - psql, valkey-cli, and sqlite3
 - git, gh, ripgrep, fd, jq, just, shellcheck, and delta
-- podman and podman-compose.
+- podman and podman-compose
+- OpenSSH server (runs on port 22 for remote access).
 
 ## How to install more tools
 
