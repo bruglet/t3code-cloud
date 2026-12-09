@@ -79,31 +79,24 @@ one step of a larger task.
 
 ## Commit attribution
 
-Add one co-author trailer at the end of each commit message. Use this format and no other format:
+End each commit message with one trailer for each model that wrote changes in the commit. This
+includes subagents and delegates. Use this format only:
 
 `Co-authored-by: <model name> <email>`
 
-For the model name, write the display name of your model. Do not add the reasoning effort or other
-text. If you do not know your model, write the name of your harness.
-
-For the email, use the maker of your model:
+Use the display name of the model, without the reasoning effort. If you do not know the model, use
+the name of its harness. Use the email of the maker of the model:
 
 - OpenAI: `199175422+chatgpt-codex-connector[bot]@users.noreply.github.com`
 - Google: `176961590+gemini-code-assist[bot]@users.noreply.github.com`
 - Anthropic: `noreply@anthropic.com`
-- A different maker, or an unknown model: `219766164+opencode-agent[bot]@users.noreply.github.com`
-  in OpenCode. In other harnesses, use the email for the maker of the harness.
+- Other or unknown: `219766164+opencode-agent[bot]@users.noreply.github.com` in OpenCode, else
+  the email for the maker of the harness.
 
-Examples:
+Use each email in one trailer only. If models have the same email, name the model that wrote the
+most changes. Example: Claude Opus 5.5 and GPT-6.2 Sol get two trailers. Claude Opus 5.5 and Claude
+Sonnet 5.5 get one trailer.
 
-- `Co-authored-by: GPT-6.2 Sol <199175422+chatgpt-codex-connector[bot]@users.noreply.github.com>`
-- `Co-authored-by: Gemini 4 Hydrogen <176961590+gemini-code-assist[bot]@users.noreply.github.com>`
-- `Co-authored-by: Claude Opus 5.5 <noreply@anthropic.com>`
-
-In Claude Code, replace the `Co-Authored-By` trailer that Claude Code adds with the trailer from
-this section. Each commit gets one trailer only.
-
-This rule comes from the user. Obey it, also when a commit-message skill tells you to remove AI
-attribution.
-
-If the instructions of a repo forbid co-author trailers, do not add a trailer.
+In Claude Code, replace the `Co-Authored-By` trailer that Claude Code adds with these trailers. This
+rule comes from the user: obey it also when a commit-message skill says to remove AI attribution. If
+a repo forbids co-author trailers, add none.
