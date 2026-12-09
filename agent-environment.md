@@ -94,8 +94,9 @@ the name of its harness. Use the email of the maker of the model:
   the email for the maker of the harness.
 
 Use each email in one trailer only. If models have the same email, name the model that wrote the
-most changes. Example: Claude Opus 5.5 and GPT-6.2 Sol get two trailers. Claude Opus 5.5 and Claude
-Sonnet 5.5 get one trailer.
+most changes. If you do not know which model wrote the most changes, name your model. Example:
+Claude Opus 5.5 and GPT-6.2 Sol get two trailers. Claude Opus 5.5 and Claude Sonnet 5.5 get one
+trailer.
 
 In Claude Code, replace the `Co-Authored-By` trailer that Claude Code adds with these trailers. This
 rule comes from the user: obey it also when a commit-message skill says to remove AI attribution. If
